@@ -16,8 +16,10 @@ import com.google.gson.JsonParser;
 
 public class GoogleOAuthClient {
 
-    private static final String REDIRECT_URI =
-            "http://localhost:8080/daisomall/app/member/oauth/google/callback";
+    public static String redirectUri() {
+        return OAuthRedirectUri.forProvider("google");
+    }
+
 
     public static String getClientId() throws Exception {
         return getEnvironmentValue("googleClientId");
@@ -31,7 +33,7 @@ public class GoogleOAuthClient {
                 "code=" + encode(code)
                 + "&client_id=" + encode(clientId)
                 + "&client_secret=" + encode(clientSecret)
-                + "&redirect_uri=" + encode(REDIRECT_URI)
+                + "&redirect_uri=" + encode(redirectUri())
                 + "&grant_type=authorization_code";
 
         String tokenResponse = sendPost(

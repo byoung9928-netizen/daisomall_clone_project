@@ -393,7 +393,7 @@ public class UserController {
             session.setAttribute("naverOAuthState", state);
 
             String redirectUri =
-                    "http://localhost:8080/daisomall/app/member/oauth/naver/callback";
+                    NaverOAuthClient.redirectUri();
 
             String authUrl =
                     "https://nid.naver.com/oauth2.0/authorize"
@@ -654,7 +654,7 @@ public class UserController {
             session.setAttribute("googleOAuthState", state);
 
             String redirectUri =
-                    "http://localhost:8080/daisomall/app/member/oauth/google/callback";
+                    GoogleOAuthClient.redirectUri();
 
             String authUrl =
                     "https://accounts.google.com/o/oauth2/v2/auth"

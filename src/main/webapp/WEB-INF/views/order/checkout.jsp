@@ -57,6 +57,29 @@
     	min-width:0;
     	box-sizing: border-box;
     }
+   
+    #kakao-pay-dialog::backdrop{
+    	bockground: rgba(0,0,0,0.65);
+    	}
+    #kakao-pay-dialog {
+    width: min(560px, calc(100% - 32px));
+    max-width: calc(100% - 32px);
+    box-sizing: border-box;
+    padding: 16px;
+    border: 0;
+    border-radius: 12px;
+	}
+
+	#kakao-pay-frame {
+    display: block;
+    width: 100%;
+    height: min(560px, 65vh);
+    border: 0;
+	}
+
+#kakao-pay-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.65);
+}
     </style>
 </head>
 <body>
@@ -390,7 +413,18 @@
                 }
 
                 if (!result.redirectUrl) throw new Error('결제창 주소를 받지 못했습니다.');
-                window.location.assign(result.redirectUrl);
+                const kakaoDialog = document.getElementById('kakao-pay-dialog');
+                const kakaoFrame= document.getElementById('kakao-pay-frame');
+                
+                kakaoFrame.src = result.redirectUrl;
+                
+                
+                kakaoDialog.addEventListener('close',()=>{
+                	kakaoFrame.removeAttribute('src');
+                	payButton.disabled=false;
+                
+                },{onece:true});
+                kakaoDialog.showModal();
             } catch (error) {
                 showNotice(error.message);
                 payButton.disabled = false;
@@ -398,5 +432,15 @@
         });
     });
     </script>
+    <dialog id="kakao-pay-dialog" aria-labelledby="kakao-pay-title">
+    <h2 id="kakao-pay-title">카카오페이 결제</h2>
+    <p>카카오페이 창에서 결제를 진행해 주세요.</p>
+    <iframe id="kakao-pay-frame" target="카카오페이 QR 결제" >
+    	
+    </iframe>
+    <form method="dialog">
+    	<button type="submit">닫기</button>
+    </form>
+    </dialog>
 </body>
 </html>

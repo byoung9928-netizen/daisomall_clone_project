@@ -18,8 +18,6 @@ import com.google.gson.JsonParser;
 
 public class KakaoOAuthClient {
 
-    private static final String REDIRECT_URI =
-            "http://localhost:8080/daisomall/app/member/oauth/kakao/callback";
 
     private static final String TOKEN_URL =
             "https://kauth.kakao.com/oauth/token";
@@ -28,7 +26,7 @@ public class KakaoOAuthClient {
             "https://kapi.kakao.com/v2/user/me";
     
     public static String redirectUri() {
-        return System.getProperty("daisomall.kakao.redirectUri", REDIRECT_URI);
+        return System.getProperty("daisomall.kakao.redirectUri", OAuthRedirectUri.forProvider("kakao"));
     }
     
     public String getRestApiKey() throws Exception {
