@@ -93,5 +93,19 @@ document.addEventListener('DOMContentLoaded',function(){
     document.getElementById('close-complete-detail').addEventListener('click',function(){dialog.close();});
 });
 </script>
+<% if (completed != null && "카카오페이".equals(completed.get("paymentMethod"))) { %>
+<script>
+    if (window.parent !== window) {
+    	const orderNo = new URLSearchParams(window.location.search).get('orderNo');
+
+    	if (orderNo) {
+    	    window.parent.postMessage(
+    	        { type: 'daisomall:kakao-payment-complete', orderNo },
+    	        window.location.origin
+    	    );
+    	}
+    }
+</script>
+<% } %>
 </body>
 </html>

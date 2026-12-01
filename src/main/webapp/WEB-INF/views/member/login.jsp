@@ -84,7 +84,7 @@ document.addEventListener("DOMContentLoaded", function () {
 						<input type="hidden" name="response_type" value="code"> <input
 							type="hidden" name="client_id" value="${naverClientId}">
 						<input type="hidden" name="redirect_uri"
-							value="http://localhost:8080/daisomall/app/member/oauth/naver/callback">
+							value="<%= daiso.product.controller.ProductView.escape(daiso.member.controller.NaverOAuthClient.redirectUri()) %>">
 						<input type="hidden" name="state" value="${naverOAuthState}">
 
 						<button type="submit" class="social-login-button"

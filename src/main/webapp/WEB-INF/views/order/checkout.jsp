@@ -57,6 +57,29 @@
     	min-width:0;
     	box-sizing: border-box;
     }
+   
+    #kakao-pay-dialog::backdrop{
+    	bockground: rgba(0,0,0,0.65);
+    	}
+    #kakao-pay-dialog {
+    width: min(560px, calc(100% - 32px));
+    max-width: calc(100% - 32px);
+    box-sizing: border-box;
+    padding: 16px;
+    border: 0;
+    border-radius: 12px;
+	}
+
+	#kakao-pay-frame {
+    display: block;
+    width: 100%;
+    height: min(560px, 65vh);
+    border: 0;
+	}
+
+#kakao-pay-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.65);
+}
     </style>
 </head>
 <body>
@@ -320,6 +343,64 @@
             } catch (error) { feedback.textContent = error.message; } finally { save.disabled = false; }
         });
         //택배 주문서 결제버튼:선택한 결제수단으로 요청
+        const kakaoDialog = document.getElementById('kakao-pay-dialog');
+		const kakaoFrame = document.getElementById('kakao-pay-frame');
+		window.addEventListener('message', function (event) {
+		    if (event.origin !== window.location.origin ||
+		        event.source !== kakaoFrame.contentWindow) {
+		        return;
+		    }
+
+		    const data = event.data;
+		    if (!data || data.type !== 'daisomall:kakao-authenticated' ||
+		        !data.orderNo || !data.pgToken) {
+		        return;
+		    }
+
+		    const approveUrl = new URL(
+		        '<%= orderContext %>/app/payment/kakao/approve',
+		        window.location.origin
+		    );
+		    approveUrl.searchParams.set('orderNo', data.orderNo);
+		    approveUrl.searchParams.set('pg_token', data.pgToken);
+		    window.location.assign(approveUrl.href);
+		});
+		kakaoFrame.addEventListener('load', () => {
+		    if (!kakaoDialog.open) return;
+
+		    let framePath;
+		    try {
+		        framePath = kakaoFrame.contentWindow.location.pathname;
+		    } catch (error) {
+		        // 카카오페이 화면이 열려 있는 동안은 주소를 읽을 수 없어요.
+		        return;
+		    }
+
+		    const kakaoPath = '<%= orderContext %>/app/payment/kakao';
+		    const loginPath = '<%= orderContext %>/app/member/login';
+
+		    if (framePath === kakaoPath + '/cancel' ||
+		        framePath === kakaoPath + '/fail' ||
+		        framePath === loginPath) {
+		        kakaoDialog.close();
+		    }
+		});
+		window.addEventListener('message', (event) => {
+		    if (event.origin !== window.location.origin ||
+		        event.source !== kakaoFrame.contentWindow ||
+		        event.data?.type !== 'daisomall:kakao-payment-complete' ||
+		        typeof event.data.orderNo !== 'string' ||
+		        !event.data.orderNo) {
+		        return;
+		    }
+
+		    kakaoDialog.close();
+		    window.location.assign(
+		        '<%= orderContext %>/app/payment/kakao/result?orderNo=' +
+		        encodeURIComponent(event.data.orderNo)
+		    );
+		});
+		
         payButton.addEventListener('click', async function () {
             if (payButton.disabled) return;
 
@@ -390,7 +471,17 @@
                 }
 
                 if (!result.redirectUrl) throw new Error('결제창 주소를 받지 못했습니다.');
-                window.location.assign(result.redirectUrl);
+                
+                
+                kakaoFrame.src = result.redirectUrl;
+                
+                
+                kakaoDialog.addEventListener('close',()=>{
+                	kakaoFrame.removeAttribute('src');
+                	payButton.disabled=false;
+                
+                },{onece:true});
+                kakaoDialog.showModal();
             } catch (error) {
                 showNotice(error.message);
                 payButton.disabled = false;
@@ -398,5 +489,15 @@
         });
     });
     </script>
+    <dialog id="kakao-pay-dialog" aria-labelledby="kakao-pay-title">
+    <h2 id="kakao-pay-title">카카오페이 결제</h2>
+    <p>카카오페이 창에서 결제를 진행해 주세요.</p>
+    <iframe id="kakao-pay-frame" target="카카오페이 QR 결제" >
+    	
+    </iframe>
+    <form method="dialog">
+    	<button type="submit">닫기</button>
+    </form>
+    </dialog>
 </body>
 </html>

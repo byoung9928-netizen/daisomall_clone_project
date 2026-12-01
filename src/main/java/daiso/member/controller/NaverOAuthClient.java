@@ -16,12 +16,10 @@ import com.google.gson.JsonParser;
 
 public class NaverOAuthClient {
 
-    private static final String REDIRECT_URI =
-            "http://localhost:8080/daisomall/app/member/oauth/naver/callback";
-    
     public static String redirectUri() {
-        return System.getProperty("daisomall.naver.redirectUri", REDIRECT_URI);
+        return OAuthRedirectUri.forProvider("naver");
     }
+
 
     private static final String TOKEN_URL =
             "https://nid.naver.com/oauth2.0/token";
@@ -70,7 +68,7 @@ public class NaverOAuthClient {
                 "grant_type=authorization_code"
                 + "&client_id=" + encode(clientId)
                 + "&client_secret=" + encode(clientSecret)
-                + "&redirect_uri=" + encode(REDIRECT_URI)
+                + "&redirect_uri=" + encode(redirectUri())
                 + "&code=" + encode(code)
                 + "&state=" + encode(state);
 
