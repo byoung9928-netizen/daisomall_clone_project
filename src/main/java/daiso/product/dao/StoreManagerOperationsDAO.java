@@ -1,5 +1,6 @@
 package daiso.product.dao;
 
+import daiso.order.db.PickupTiming;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -36,7 +37,9 @@ public final class StoreManagerOperationsDAO {
 
     public static final class PickupTotals {
         public final long waiting, ready, closedToday;
-        PickupTotals(ResultSet row) throws SQLException {
+        public final Long completedToday;
+        PickupTotals(ResultSet row,Long completedToday) throws SQLException {
+            this.completedToday=completedToday;
             waiting = row.getLong(1);
             ready = row.getLong(2);
             closedToday = row.getLong(3);
@@ -44,6 +47,7 @@ public final class StoreManagerOperationsDAO {
     }
 
     public PickupTotals pickupTotals(Connection connection, String store, LocalDateTime today) throws SQLException {
+        Long completed=pickupCompleted(connection,store,today,today.plusDays(1));
         String sql = "SELECT COUNT(CASE WHEN " + PickupState.WAITING.where + " THEN 1 END),"
                 + "COUNT(CASE WHEN " + PickupState.READY.where + " THEN 1 END),"
                 + "COUNT(CASE WHEN " + CANCELLED + " AND (" + CLOSED_DATE + ")>=? AND (" + CLOSED_DATE + ")<? THEN 1 END)"
@@ -52,7 +56,7 @@ public final class StoreManagerOperationsDAO {
             query.setObject(1, today);
             query.setObject(2, today.plusDays(1));
             query.setString(3, store);
-            try (ResultSet row = query.executeQuery()) { row.next(); return new PickupTotals(row); }
+            try (ResultSet row = query.executeQuery()) { row.next(); return new PickupTotals(row,completed); }
         }
     }
 
@@ -60,10 +64,16 @@ public final class StoreManagerOperationsDAO {
         public final PickupState state;
         public final LocalDateTime start, end;
         public final String keyword;
-        public final boolean oldest, closedToday;
+        public final boolean oldest, closedToday, completedToday;
 
         public PickupQuery(PickupState state, LocalDateTime start, LocalDateTime end, String keyword,
                 boolean oldest, boolean closedToday) {
+            this(state,start,end,keyword,oldest,closedToday,false);
+        }
+
+        public PickupQuery(PickupState state,LocalDateTime start,LocalDateTime end,String keyword,
+                boolean oldest,boolean closedToday,boolean completedToday) {
+            this.completedToday=completedToday;
             this.state = state;
             this.start = start;
             this.end = end;
@@ -72,10 +82,11 @@ public final class StoreManagerOperationsDAO {
             this.closedToday = closedToday;
         }
 
-        String scope() {
-            return PICKUPS + " AND (" + state.where + ")"
-                    + (start == null ? "" : " AND " + (closedToday ? "(" + CLOSED_DATE + ")" : "o.created_at")
-                        + ">=? AND " + (closedToday ? "(" + CLOSED_DATE + ")" : "o.created_at") + "<?")
+        String scope(boolean timing) {
+            String date = closedToday ? "(" + CLOSED_DATE + ")" : completedToday
+                    ? (timing ? "o.pickup_completed_at" : "NULL") : "o.created_at";
+            return PICKUPS + (completedToday ? "" : " AND (" + state.where + ")")
+                    + (start == null ? "" : " AND " + date + ">=? AND " + date + "<?")
                     + (keyword.isEmpty() ? "" : " AND (LOCATE(?,o.order_no)>0 OR EXISTS (SELECT 1 FROM order_items q "
                         + "WHERE q.order_id=o.order_id AND LOCATE(?,q.product_name)>0))");
         }
@@ -90,7 +101,7 @@ public final class StoreManagerOperationsDAO {
     }
 
     public long countPickups(Connection connection, String store, PickupQuery filter) throws SQLException {
-        try (PreparedStatement query = connection.prepareStatement("SELECT COUNT(*)" + filter.scope())) {
+        try (PreparedStatement query = connection.prepareStatement("SELECT COUNT(*)" + filter.scope(PickupTiming.available(connection)))) {
             filter.bind(query, store);
             try (ResultSet row = query.executeQuery()) { row.next(); return row.getLong(1); }
         }
@@ -99,7 +110,7 @@ public final class StoreManagerOperationsDAO {
     public static final class Pickup {
         public final String number, recipient, status, pickupStatus;
         public final long amount;
-        public final LocalDateTime created, approved, closed;
+        public final LocalDateTime created, approved, closed, prepared, completed;
         public final List<Item> items = new ArrayList<>();
 
         Pickup(ResultSet row) throws SQLException {
@@ -112,6 +123,8 @@ public final class StoreManagerOperationsDAO {
             created = row.getObject("created_at", LocalDateTime.class);
             approved = row.getObject("approved_at", LocalDateTime.class);
             closed = row.getObject("closed_at", LocalDateTime.class);
+            prepared = row.getObject("pickup_ready_at",LocalDateTime.class);
+            completed = row.getObject("pickup_completed_at",LocalDateTime.class);
         }
 
         public long quantity() { return items.stream().mapToLong(item -> item.quantity).sum(); }
@@ -124,6 +137,54 @@ public final class StoreManagerOperationsDAO {
             }
         }
     }
+
+    public Long pickupCompleted(Connection connection, String store, LocalDateTime start, LocalDateTime end)
+            throws SQLException {
+        if (!PickupTiming.available(connection)) return null;
+        String sql = "SELECT COUNT(*) FROM orders WHERE fulfillment_type='PICKUP' AND pickup_store_id=? "
+                + "AND pickup_completed_at>=? AND pickup_completed_at<?";
+        try (PreparedStatement query=connection.prepareStatement(sql)) {
+            period(query,store,start,end);
+            try (ResultSet row=query.executeQuery()) { row.next(); return row.getLong(1); }
+        }
+    }
+
+    public static final class PickupDurations {
+        public final Long preparedSeconds, waitingSeconds;
+        public final long preparedSamples, waitingSamples;
+
+        PickupDurations(ResultSet row) throws SQLException {
+            preparedSeconds=row.getObject(1,Long.class);
+            preparedSamples=row.getLong(2);
+            waitingSeconds=row.getObject(3,Long.class);
+            waitingSamples=row.getLong(4);
+        }
+    }
+
+    public PickupDurations pickupDurations(Connection connection, String store, LocalDateTime start,
+            LocalDateTime end) throws SQLException {
+        if (!PickupTiming.available(connection)) return null;
+        String sql="SELECT ROUND(AVG(prep)),COUNT(prep),ROUND(AVG(waiting)),COUNT(waiting) FROM ("
+                + "SELECT CASE WHEN o.pickup_ready_at>=? AND o.pickup_ready_at<? AND p.approved_at<=o.pickup_ready_at "
+                + "THEN TIMESTAMPDIFF(SECOND,p.approved_at,o.pickup_ready_at) END AS prep,"
+                + "CASE WHEN o.pickup_completed_at>=? AND o.pickup_completed_at<? AND o.pickup_ready_at<=o.pickup_completed_at "
+                + "THEN TIMESTAMPDIFF(SECOND,o.pickup_ready_at,o.pickup_completed_at) END AS waiting"
+                + PICKUPS + " AND ((o.pickup_ready_at>=? AND o.pickup_ready_at<?) "
+                + "OR (o.pickup_completed_at>=? AND o.pickup_completed_at<?))) timing";
+        try (PreparedStatement query=connection.prepareStatement(sql)) {
+            query.setObject(1,start);
+            query.setObject(2,end);
+            query.setObject(3,start);
+            query.setObject(4,end);
+            query.setString(5,store);
+            query.setObject(6,start);
+            query.setObject(7,end);
+            query.setObject(8,start);
+            query.setObject(9,end);
+            try (ResultSet row=query.executeQuery()) { row.next(); return new PickupDurations(row); }
+        }
+    }
+
 
     public static final class Item {
         public final String name, image;
@@ -139,8 +200,10 @@ public final class StoreManagerOperationsDAO {
     public List<Pickup> pickups(Connection connection, String store, PickupQuery filter, int limit, int offset) throws SQLException {
         String direction = filter.oldest ? " ASC" : " DESC";
         String order = " ORDER BY o.created_at" + direction + ", o.order_id" + direction;
+        boolean timing=PickupTiming.available(connection);
+        String dates=timing?",o.pickup_ready_at,o.pickup_completed_at":",NULL AS pickup_ready_at,NULL AS pickup_completed_at";
         String sql = "WITH selected AS (SELECT o.order_id,o.order_no,o.recipient,o.status,o.pickup_status,o.total_amount,"
-                + "o.created_at,p.approved_at," + CLOSED_DATE + " AS closed_at" + filter.scope()
+                + "o.created_at,p.approved_at," + CLOSED_DATE + " AS closed_at" + dates + filter.scope(timing)
                 + order + " LIMIT ? OFFSET ?) SELECT o.*,i.product_name,i.product_image,i.quantity,i.unit_price "
                 + "FROM selected o LEFT JOIN order_items i ON i.order_id=o.order_id"
                 + order + ",i.order_item_id";
@@ -180,6 +243,19 @@ public final class StoreManagerOperationsDAO {
                 + "SUM(o.subtotal_amount),SUM(CASE WHEN o.status='PAID' THEN o.subtotal_amount ELSE 0 END)"
                 + PICKUPS + " AND " + SOLD + " AND p.approved_at>=? AND p.approved_at<? GROUP BY bucket ORDER BY bucket";
         return trend(connection, sql, store, start, end);
+    }
+
+    public List<Trend> salesActivity(Connection db,String store,LocalDateTime start,LocalDateTime end,boolean hourly,boolean refunds)
+            throws SQLException {
+        String date=hourly?"%H:00":"%Y-%m-%d";
+        String sql=refunds
+                ? "SELECT DATE_FORMAT(r.processed_at,'"+date+"') AS bucket,SUM(r.refund_amount),0"
+                    +PICKUPS+" AND o.status='REFUNDED' AND r.status='REFUNDED' AND r.processed_at>=? AND r.processed_at<?"
+                : "SELECT DATE_FORMAT(p.approved_at,'"+date+"') AS bucket,SUM(i.quantity),0"
+                    +" FROM orders o JOIN payment_attempts p ON p.payment_id=(SELECT MAX(p2.payment_id) FROM payment_attempts p2 WHERE p2.order_id=o.order_id)"
+                    +" JOIN order_items i ON i.order_id=o.order_id WHERE o.fulfillment_type='PICKUP' AND o.pickup_store_id=? AND "
+                    +ACTIVE+" AND p.approved_at>=? AND p.approved_at<?";
+        return trend(db,sql+" GROUP BY bucket ORDER BY bucket",store,start,end);
     }
 
     public List<Trend> orderTrend(Connection connection, String store, LocalDateTime start, LocalDateTime end,

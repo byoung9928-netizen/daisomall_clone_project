@@ -18,7 +18,7 @@
 <head><%@ include file="operations-head.jspf" %></head>
 <body class="admin-body store-manager-body">
     <%@ include file="layout.jspf" %>
-    <main class="admin-content store-operations store-manager-inventory" id="store-manager-content" tabindex="-1">
+    <main class="admin-content store-operations store-manager-inventory ops-dashboard" id="store-manager-content" tabindex="-1">
         <h1 class="page-title">매장 대시보드</h1>
         <div class="ops-heading"><p><strong><%= ProductView.escape(request.getAttribute("storeManagerName")) %></strong>
             · 조회 시각 <time datetime="<%= checkedAt %>"><%= checkedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) %></time> (한국 시간)</p>
@@ -41,7 +41,10 @@
                 <dl class="ops-values">
                     <dt>준비 대기</dt><dd><a href="<%= storeManagerBase %>pickup-orders?state=WAITING"><%= nf.format(totals.waiting) %>건</a></dd>
                     <dt>수령 대기</dt><dd><a href="<%= storeManagerBase %>pickup-orders?state=READY"><%= nf.format(totals.ready) %>건</a></dd>
-                    <dt>오늘 수령 완료</dt><dd>완료 시각 미수집 · <a href="<%= storeManagerBase %>pickup-orders?state=PICKED_UP">전체 완료 보기</a></dd>
+                    <dt>오늘 수령 완료</dt><dd>
+                        <% if(totals.completedToday!=null){ %><a href="<%= storeManagerBase %>pickup-orders?state=PICKED_UP&amp;completedToday=1"><%= nf.format(totals.completedToday) %>건</a>
+                        <% } else { %>시각 저장 준비 중 · <a href="<%= storeManagerBase %>pickup-orders?state=PICKED_UP">전체 완료 보기</a><% } %>
+                    </dd>
                     <dt>오늘 취소·환불</dt><dd><a href="<%= storeManagerBase %>pickup-orders?state=CLOSED&amp;closedToday=1"><%= nf.format(totals.closedToday) %>건</a></dd>
                 </dl>
                 <h3>최근 준비 대기</h3>
@@ -56,7 +59,7 @@
             <section class="admin-panel ops-panel">
                 <h2>취급 상품 재고 분포</h2>
                 <% if(summary.kinds>0){ %>
-                    <div class="ops-donut" aria-hidden="true" style="--slice-a:<%= normalShare %>%;--slice-b:<%= lowEdge %>%"><strong><%= nf.format(summary.kinds) %>종</strong></div>
+                    <div class="ops-donut ops-stock-donut" aria-hidden="true" data-stock-donut data-normal="<%= normalShare %>" data-low="<%= lowEdge %>" style="--slice-a:<%= normalShare %>%;--slice-b:<%= lowEdge %>%"><strong><%= nf.format(summary.kinds) %>종</strong></div>
                 <% } else { %><p class="ops-muted">취급 상품이 없습니다.</p><% } %>
                 <div class="ops-legend">
                     <a data-color="normal" href="<%= storeManagerBase %>inventory?state=NORMAL">정상 <strong><%= nf.format(normal) %>종</strong></a>
@@ -71,7 +74,7 @@
                 <% if(changes.isEmpty()){ %><p class="ops-muted">기록된 변경 이력이 없습니다.</p><% } %>
                 <ul class="ops-items">
                 <% for(History entry:changes){ long delta=(long)entry.after-entry.before; %>
-                    <li><div><strong><%= ProductView.escape(entry.name) %></strong>
+                    <li><div><strong><a href="<%= ProductView.url(request.getContextPath(),"/app/store-manager/history",java.util.Map.of("product",entry.reference)) %>"><%= ProductView.escape(entry.name) %></a></strong>
                         <small><%= ProductView.escape(entry.type) %> · <%= delta>0 ? "+" : "" %><%= nf.format(delta) %>개 · <%= ProductView.escape(entry.actorLabel()) %></small>
                         <small><%= StoreManagerInventoryController.recordedTime(entry.date) %></small></div></li>
                 <% } %>

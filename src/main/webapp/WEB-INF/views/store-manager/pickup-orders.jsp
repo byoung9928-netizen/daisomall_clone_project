@@ -69,11 +69,14 @@
                 <span class="store-card-label">준비 대기</span><span class="store-card-value"><strong><%= nf.format(totals.waiting) %></strong><span>건</span></span></a>
             <a class="admin-stat" href="<%= storeManagerBase %>pickup-orders?state=READY" <%= "READY".equals(filters.get("state")) ? "aria-current=\"true\"" : "" %>>
                 <span class="store-card-label">수령 대기</span><span class="store-card-value"><strong><%= nf.format(totals.ready) %></strong><span>건</span></span></a>
-            <a class="admin-stat" href="<%= storeManagerBase %>pickup-orders?state=PICKED_UP" <%= "PICKED_UP".equals(filters.get("state")) ? "aria-current=\"true\"" : "" %>>
-                <span class="store-card-label">오늘 수령 완료</span><span class="ops-muted">완료 시각 미수집 · 전체 완료 보기</span></a>
+            <a class="admin-stat" href="<%= storeManagerBase %>pickup-orders?state=PICKED_UP<%= totals.completedToday==null?"":"&amp;completedToday=1" %>" <%= "PICKED_UP".equals(filters.get("state")) ? "aria-current=\"true\"" : "" %>>
+                <span class="store-card-label">오늘 수령 완료</span>
+                <% if(totals.completedToday==null){ %><span class="ops-muted">시각 저장 준비 중 · 전체 완료 보기</span>
+                <% } else { %><span class="store-card-value"><strong><%= nf.format(totals.completedToday) %></strong><span>건</span></span><% } %></a>
             <a class="admin-stat" href="<%= storeManagerBase %>pickup-orders?state=CLOSED&amp;closedToday=1" <%= "1".equals(filters.get("closedToday")) ? "aria-current=\"true\"" : "" %>>
                 <span class="store-card-label">오늘 취소·환불</span><span class="store-card-value"><strong><%= nf.format(totals.closedToday) %></strong><span>건</span></span></a>
         </div>
+        <% if ("1".equals(filters.get("completedToday"))) { %><p class="ops-muted">한국 시간 기준 오늘 실제 수령 시각이 기록된 주문입니다. <a href="<%= storeManagerBase %>pickup-orders?state=PICKED_UP">전체 수령 완료</a></p><% } %>
         <% if ("1".equals(filters.get("closedToday"))) { %><p class="ops-muted">오늘 처리된 취소·환불 주문을 표시합니다.</p><% } %>
         <form class="admin-search store-inventory-filters" method="get" action="<%= storeManagerBase %>pickup-orders">
             <label class="field store-search-main">주문번호 또는 상품명<input type="search" name="q" maxlength="120" value="<%= ProductView.escape(filters.get("q")) %>"></label>
@@ -117,8 +120,12 @@
                             <dt>접수</dt><dd><%= StoreManagerInventoryController.recordedTime(order.created) %></dd>
                             <dt>결제 승인</dt><dd><%= order.approved==null ? "미기록" : StoreManagerInventoryController.recordedTime(order.approved) %></dd>
                             <% if(order.closed!=null){ %><dt>취소·환불 처리</dt><dd><%= StoreManagerInventoryController.recordedTime(order.closed) %></dd><% } %>
-                            <dt>준비·수령 처리 시각</dt><dd>미수집</dd>
                         </dl>
+                        <ol class="ops-pickup-steps" aria-label="픽업 진행 시각">
+                            <li><strong>접수</strong><small><%= StoreManagerInventoryController.recordedTime(order.created) %></small></li>
+                            <li><strong>준비 완료</strong><small><%= order.prepared==null ? (order.waiting()?"준비 대기": "시각 미기록") : StoreManagerInventoryController.recordedTime(order.prepared) %></small></li>
+                            <li><strong>수령 완료</strong><small><%= order.completed==null ? ("PICKED_UP".equals(order.pickupStatus)?"시각 미기록":"수령 전") : StoreManagerInventoryController.recordedTime(order.completed) %></small></li>
+                        </ol>
                         <ul class="ops-items">
                         <% for(Item item:order.items){ %>
                             <li><img class="store-inventory-thumb" src="<%= ProductView.image(request.getContextPath(),item.image) %>" width="44" height="44" alt="">

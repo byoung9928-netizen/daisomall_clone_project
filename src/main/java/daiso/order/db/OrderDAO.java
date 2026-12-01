@@ -1140,7 +1140,10 @@ public class OrderDAO {
 				String orderNo, boolean markPickedUp,String pickupToken) throws SQLException {
 			
 		    String revision = PickupStockTransaction.lockIfEnabled(connection, storeId);
-		    String sql = "UPDATE orders o SET o.pickup_status = ? "
+		    String timing = PickupTiming.available(connection)
+                    ? (markPickedUp ? ", o.pickup_completed_at=COALESCE(o.pickup_completed_at,UTC_TIMESTAMP(6)+INTERVAL 9 HOUR)"
+                        : ", o.pickup_ready_at=COALESCE(o.pickup_ready_at,UTC_TIMESTAMP(6)+INTERVAL 9 HOUR)") : "";
+            String sql = "UPDATE orders o SET o.pickup_status = ?" + timing + " "
 		            + "WHERE o.order_no = ? AND o.pickup_store_id = ? "
 		            + "AND o.fulfillment_type = 'PICKUP' AND o.status = 'PAID' "
 		            + "AND o.canceled_at IS NULL AND o.pickup_status <=> ? "

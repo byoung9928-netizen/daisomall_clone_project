@@ -26,6 +26,8 @@ import daiso.order.db.OrderDAO;
 import daiso.product.dao.StoreInventoryDAO;
 import daiso.product.dao.StoreInventoryDAO.HistoryFilter;
 import daiso.product.dao.StoreManagerOperationsDAO;
+import daiso.product.dao.StoreManagerDemoSalesDAO;
+import daiso.product.dao.StoreManagerSettingsDAO.Profile;
 import daiso.product.dao.StoreManagerOperationsDAO.PickupQuery;
 import daiso.product.dao.StoreManagerOperationsDAO.PickupState;
 import daiso.product.dao.StoreManagerOperationsDAO.Sale;
@@ -76,6 +78,16 @@ public class StoreManagerController {
             if ("dashboard".equals(section)) dashboardData(request, connection, manager);
             if ("performance".equals(section)) performanceData(request, connection, manager);
             if ("settings".equals(section)) {
+                boolean enabled=StoreManagerSettingsController.DAO.available(connection);
+                request.setAttribute("storeSettingsEnabled",enabled);
+                request.setAttribute("storeProfile",enabled
+                        ? StoreManagerSettingsController.DAO.read(connection,manager.storeId,true):new Profile());
+                HttpSession session=request.getSession(false);
+                if (manager.storeId.equals(session.getAttribute(StoreManagerSettingsController.NOTICE))) {
+                    session.removeAttribute(StoreManagerSettingsController.NOTICE);
+                    request.setAttribute("storeSettingsSaved",Boolean.TRUE);
+                }
+                request.setAttribute("storeManagerCsrf",AdminProductController.token(session));
                 java.sql.PreparedStatement query = connection.prepareStatement("SELECT city FROM store_locations WHERE store_id=?");
                 try (java.sql.PreparedStatement location = query) {
                     location.setString(1, manager.storeId);
@@ -243,11 +255,12 @@ public class StoreManagerController {
     }
 
     private static final StoreManagerOperationsDAO OPERATIONS = new StoreManagerOperationsDAO();
+    private static final StoreManagerDemoSalesDAO DEMO_SALES = new StoreManagerDemoSalesDAO();
 
     private static final class PickupFilters {
         final PickupState state;
         final String keyword;
-        final boolean oldest, closedToday;
+        final boolean oldest, closedToday, completedToday;
         final StoreManagerPeriod period;
         final PickupQuery query;
 
@@ -257,11 +270,13 @@ public class StoreManagerController {
             keyword = ProductQueries.text(request, "q", 120);
             oldest = "oldest".equals(request.getParameter("sort"));
             closedToday = state == PickupState.CLOSED && "1".equals(request.getParameter("closedToday"));
-            period = closedToday || ProductQueries.text(request, "period", 8).isEmpty()
+            completedToday=state==PickupState.PICKED_UP && "1".equals(request.getParameter("completedToday"));
+            period = closedToday || completedToday || ProductQueries.text(request, "period", 8).isEmpty()
                     ? null : new StoreManagerPeriod(request);
             LocalDateTime today = LocalDate.now(SEOUL).atStartOfDay();
-            query = new PickupQuery(state, closedToday ? today : period == null ? null : period.start(),
-                    closedToday ? today.plusDays(1) : period == null ? null : period.end(), keyword, oldest, closedToday);
+            query = new PickupQuery(state, closedToday || completedToday ? today : period == null ? null : period.start(),
+                    closedToday || completedToday ? today.plusDays(1) : period == null ? null : period.end(),
+                    keyword, oldest, closedToday, completedToday);
         }
 
         Map<String, String> params() {
@@ -270,6 +285,7 @@ public class StoreManagerController {
             params.put("q", keyword);
             params.put("sort", oldest ? "oldest" : "");
             params.put("closedToday", closedToday ? "1" : "");
+            params.put("completedToday", completedToday ? "1" : "");
             if (period != null) addPeriod(params, period);
             return params;
         }
@@ -329,27 +345,52 @@ public class StoreManagerController {
         request.setAttribute("managerPeriod", period);
         LocalDateTime start = period.start(), end = period.end();
         String store = manager.storeId;
+        boolean demoEnabled=DEMO_SALES.available(connection);
+        boolean demo=demoEnabled && "1".equals(request.getParameter("demo"));
+        request.setAttribute("demoEnabled",demoEnabled);
+        request.setAttribute("demoIncluded",demo);
         switch (tab) {
             case "overview":
-                request.setAttribute("salesTrend", OPERATIONS.salesTrend(connection, store, start, end, period.hourly()));
-                request.setAttribute("previousSales", OPERATIONS.salesTrend(connection, store, period.previousStart(), start, false));
+                LocalDateTime now=LocalDateTime.now(SEOUL);
+                boolean today=period.hourly() && start.toLocalDate().equals(now.toLocalDate());
+                LocalDateTime currentEnd=today?now:end;
+                LocalDateTime previousEnd=today?now.minusDays(1):start;
+                request.setAttribute("salesTrend", OPERATIONS.salesTrend(connection, store, start, currentEnd, period.hourly()));
+                request.setAttribute("previousSales", OPERATIONS.salesTrend(connection, store, period.previousStart(), previousEnd, period.hourly()));
+                request.setAttribute("observedSalesEnd",currentEnd);
+                request.setAttribute("pickupUnitTrend",OPERATIONS.salesActivity(connection,store,start,currentEnd,period.hourly(),false));
+                request.setAttribute("pickupRefundTrend",OPERATIONS.salesActivity(connection,store,start,currentEnd,period.hourly(),true));
+                if(demo){
+                    request.setAttribute("demoUnitTrend",DEMO_SALES.activity(connection,store,start,currentEnd,period.hourly(),false));
+                    request.setAttribute("demoRefundTrend",DEMO_SALES.activity(connection,store,start,currentEnd,period.hourly(),true));
+                    request.setAttribute("demoTotals",DEMO_SALES.totals(connection,store,start,currentEnd));
+                    request.setAttribute("previousDemoTotals",DEMO_SALES.totals(connection,store,period.previousStart(),previousEnd));
+                    request.setAttribute("demoTrend",DEMO_SALES.trend(connection,store,start,currentEnd,period.hourly()));
+                }
                 request.setAttribute("salesProducts", OPERATIONS.saleCategories(connection, store, start, end));
-                request.setAttribute("completedRefundTotal", OPERATIONS.completedRefundTotal(connection, store, start, end));
+                request.setAttribute("completedRefundTotal", OPERATIONS.completedRefundTotal(connection, store, start, currentEnd));
                 break;
             case "products":
                 String q = ProductQueries.text(request, "q", 120);
                 boolean quantity = "units".equals(request.getParameter("rank"));
                 int page = ProductQueries.integer(request, "page", 1, 1, Integer.MAX_VALUE / PAGE_SIZE);
-                List<Sale> products = OPERATIONS.saleProducts(connection, store, start, end, q, quantity,
-                        false, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE);
+                String category=ProductQueries.text(request,"category",100);
+                int top="10".equals(request.getParameter("top"))?10:5;
+                String exact=ProductQueries.text(request,"selectedProductId",100);
+                List<StoreManagerDemoSalesDAO.Product> products=DEMO_SALES.products(connection,store,start,end,demo,
+                        q,category,exact,quantity,PAGE_SIZE+1,(page-1)*PAGE_SIZE);
                 Map<String, String> filters = new LinkedHashMap<>();
                 addPeriod(filters, period);
                 filters.put("tab", tab);
                 filters.put("q", q);
                 filters.put("rank", quantity ? "units" : "");
+                filters.put("demo",demo?"1":"");
+                filters.put("top",Integer.toString(top));
+                filters.put("category",category);
+                filters.put("selectedProductId",exact);
                 request.setAttribute("salesProducts", products.subList(0, Math.min(PAGE_SIZE, products.size())));
-                request.setAttribute("bestSellers", OPERATIONS.saleProducts(connection, store, start, end, "", quantity, false, 5, 0));
-                request.setAttribute("saleCategories", OPERATIONS.saleCategories(connection, store, start, end));
+                request.setAttribute("bestSellers", DEMO_SALES.products(connection,store,start,end,demo,"",category,"",quantity,top,0));
+                request.setAttribute("saleCategories",DEMO_SALES.categories(connection,store,start,end,demo));
                 request.setAttribute("salesPrevious", page > 1 ? ProductView.url(request.getContextPath(), "/app/store-manager/performance",
                         ProductView.with(filters, "page", Integer.toString(page - 1))) : null);
                 request.setAttribute("salesNext", products.size() > PAGE_SIZE ? ProductView.url(request.getContextPath(), "/app/store-manager/performance",
@@ -357,7 +398,9 @@ public class StoreManagerController {
                 break;
             case "pickup":
                 request.setAttribute("performance", OPERATIONS.performance(connection, store, start, end));
-                request.setAttribute("orderTrend", OPERATIONS.orderTrend(connection, store, start, end, "day"));
+                request.setAttribute("periodCompleted",OPERATIONS.pickupCompleted(connection,store,start,end));
+                request.setAttribute("pickupDurations",OPERATIONS.pickupDurations(connection,store,start,end));
+                request.setAttribute("orderTrend", OPERATIONS.orderTrend(connection, store, start, end, period.hourly()?"hour":"day"));
                 request.setAttribute("orderHours", OPERATIONS.orderTrend(connection, store, start, end, "hour"));
                 request.setAttribute("orderWeekdays", OPERATIONS.orderTrend(connection, store, start, end, "weekday"));
                 break;
@@ -375,6 +418,57 @@ public class StoreManagerController {
         }
     }
 
+
+    @DaisoGetMapping("/store-manager/performance/suggestions")
+    @DaisoResponseBody
+    public String performanceSuggestions(HttpServletRequest request,HttpServletResponse response) throws IOException {
+        response.setHeader("Cache-Control","no-store");
+        try(Connection db=ProductQueries.connect()){
+            StoreManagerAccess manager=StoreManagerAccess.find(db,StoreManagerAccess.memberId(request),false);
+            if(manager==null){response.setStatus(403);return "[]";}
+            String keyword=ProductQueries.text(request,"q",120);
+            if(keyword.isBlank()) return "[]";
+            StoreManagerPeriod period=new StoreManagerPeriod(request);
+            boolean demo="1".equals(request.getParameter("demo"))&&DEMO_SALES.available(db);
+            String category=ProductQueries.text(request,"category",100);
+            com.google.gson.JsonArray items=new com.google.gson.JsonArray();
+            for(StoreManagerDemoSalesDAO.Product product:DEMO_SALES.products(db,manager.storeId,period.start(),period.end(),
+                    demo,keyword,category,"","units".equals(request.getParameter("rank")),10,0)){
+                AdminProductSuggestions.add(items,request.getContextPath(),product.id,product.name,
+                        product.code==null?"":product.code,product.image,product.price,product.stock,
+                        product.carried==null?"미취급":product.carried?"취급 중":"취급 종료");
+            }
+            db.commit();
+            return items.toString();
+        }catch(IllegalArgumentException error){response.setStatus(400);}
+        catch(SQLException | NamingException error){
+            request.getServletContext().log("판매 상품 자동완성 조회 실패",error);
+            response.setStatus(503);
+        }
+        return "[]";
+    }
+
+    @DaisoGetMapping("/store-manager/performance/product-trend")
+    @DaisoResponseBody
+    public String productTrend(HttpServletRequest request,HttpServletResponse response) throws IOException {
+        response.setHeader("Cache-Control","no-store");
+        try(Connection db=ProductQueries.connect()){
+            StoreManagerAccess manager=StoreManagerAccess.find(db,StoreManagerAccess.memberId(request),false);
+            if(manager==null){response.setStatus(403);return "[]";}
+            String product=ProductQueries.text(request,"product",100);
+            if(product.isBlank()) throw new IllegalArgumentException();
+            StoreManagerPeriod period=new StoreManagerPeriod(request);
+            boolean demo="1".equals(request.getParameter("demo"))&&DEMO_SALES.available(db);
+            List<StoreManagerOperationsDAO.Trend> values=DEMO_SALES.productTrend(db,manager.storeId,period.start(),period.end(),demo,product,period.hourly());
+            db.commit();
+            return new com.google.gson.Gson().toJson(values);
+        }catch(IllegalArgumentException error){response.setStatus(400);}
+        catch(SQLException | NamingException error){
+            request.getServletContext().log("상품 판매 추이 조회 실패",error);
+            response.setStatus(503);
+        }
+        return "[]";
+    }
 
     // 스캔한 QR이 로그인한 관리자의 담당 매장 주문인지 조회한다.
     @DaisoPostMapping("/store-manager/pickup-orders/scan")

@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%@ page import="daiso.product.dao.StoreInventoryDAO.InventorySnapshot,daiso.product.dao.StoreInventoryDAO.Stock,java.util.Map,java.util.List" %>
 <% List<InventorySnapshot> attentionList = (List<InventorySnapshot>) request.getAttribute("stockAttention"); %>
 <% if (attentionList.isEmpty()) { %><p class="ops-muted">부족하거나 품절된 상품이 없습니다.</p><% } else { %>
@@ -5,7 +6,7 @@
         <% for (InventorySnapshot attention : attentionList) { Stock productStock = attention.stock; %>
             <li><img class="store-inventory-thumb" src="<%= ProductView.image(request.getContextPath(), productStock.image) %>" width="44" height="44" alt="">
                 <div><a href="<%= ProductView.url(request.getContextPath(), "/app/store-manager/inventory", Map.of("selectedProductId",productStock.id)) %>"><%= ProductView.escape(productStock.name) %></a>
-                    <small>현재 <%= productStock.quantity %>개 · 부족 기준 <%= productStock.threshold %>개</small></div></li>
+                    <small><% if (productStock.code != null && !productStock.code.isBlank()) { %>품번 <%= ProductView.escape(productStock.code) %> · <% } %>현재 <%= productStock.quantity %>개 · 부족 기준 <%= productStock.threshold %>개</small></div></li>
         <% } %>
     </ul>
 <% } %>
