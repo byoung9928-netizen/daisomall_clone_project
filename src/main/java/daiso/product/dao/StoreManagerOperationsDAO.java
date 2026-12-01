@@ -208,14 +208,14 @@ public final class StoreManagerOperationsDAO {
     }
 
     public static final class Performance {
-        public final long orders, pickedUp, cancelled, refunded, refundAmount, averageOrder;
+        public final long orders, pickedUp, cancelled, refunded;
+        public final Long averageOrder;
         Performance(ResultSet row) throws SQLException {
             orders = row.getLong(1);
             pickedUp = row.getLong(2);
             cancelled = row.getLong(3);
             refunded = row.getLong(4);
-            refundAmount = row.getLong(5);
-            averageOrder = row.getLong(6);
+            averageOrder = row.getObject(5, Long.class);
         }
     }
 
@@ -223,12 +223,21 @@ public final class StoreManagerOperationsDAO {
             throws SQLException {
         String sql = "SELECT COUNT(*), COUNT(CASE WHEN o.pickup_status='PICKED_UP' AND o.status='PAID' THEN 1 END),"
                 + "COUNT(CASE WHEN o.status='CANCELLED' THEN 1 END),COUNT(CASE WHEN o.status='REFUNDED' THEN 1 END),"
-                + "SUM(CASE WHEN o.status='REFUNDED' AND r.status='REFUNDED' THEN r.refund_amount ELSE 0 END),"
                 + "ROUND(AVG(CASE WHEN p.approved_at IS NOT NULL AND o.status IN ('PAID','CANCELLED','REFUNDED') "
                 + "THEN o.total_amount END))" + PICKUPS + " AND o.created_at>=? AND o.created_at<?";
         try (PreparedStatement query = connection.prepareStatement(sql)) {
             period(query, store, start, end);
             try (ResultSet row = query.executeQuery()) { row.next(); return new Performance(row); }
+        }
+    }
+
+    public long completedRefundTotal(Connection connection, String store, LocalDateTime start, LocalDateTime end)
+            throws SQLException {
+        String sql = "SELECT COALESCE(SUM(r.refund_amount),0)" + PICKUPS
+                + " AND o.status='REFUNDED' AND r.status='REFUNDED' AND r.processed_at>=? AND r.processed_at<?";
+        try (PreparedStatement query = connection.prepareStatement(sql)) {
+            period(query, store, start, end);
+            try (ResultSet row = query.executeQuery()) { row.next(); return row.getLong(1); }
         }
     }
 

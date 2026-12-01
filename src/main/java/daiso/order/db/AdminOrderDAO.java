@@ -341,7 +341,7 @@ public class AdminOrderDAO {
 	        + "AND o.fulfillment_type = 'DELIVERY' AND p.status = 'APPROVED' ";
 	    String sql = "UPDATE " + approvedOrder + "SET o.status = ? " + target
 	        + "AND o.status IN ('PAID', 'PREPARING', 'SHIPPED') "
-	        + "AND (? = 'DELIVERED' "
+	        + "AND o.status <> ? AND (? = 'DELIVERED' "
 	        + "OR o.status IN ('PAID', 'PREPARING'))";
 
 	    try (Connection con = ds.getConnection()) {
@@ -360,13 +360,14 @@ public class AdminOrderDAO {
 	                pstmt.setString(3, carrierId);
 	                pstmt.setString(4, trackingNumber);
 	                pstmt.setString(5, nextStatus);
+	                pstmt.setString(6, nextStatus);
 
-<<<<<<< HEAD
 	                applied = pstmt.executeUpdate() == 1;
 	            }
 
+	            // The outbox event type currently supports shipping, not delivery completion.
 	            if (applied && "SHIPPED".equals(nextStatus)) {
-	                enqueueShippingEmail(con, orderNo);
+	                enqueueDeliveryEmail(con, orderNo, nextStatus);
 	            } else if (!applied) {
 	                // Repeated tracking results for a matching delivery order are harmless.
 	                try (PreparedStatement current = con.prepareStatement(
@@ -379,12 +380,6 @@ public class AdminOrderDAO {
 	                        applied = rows.next();
 	                    }
 	                }
-=======
-	               int updatedRows= pstmt.executeUpdate();
-	               if(updatedRows == 1) {
-                    enqueueDeliveryEmail(con, orderNo, nextStatus);
-	               }
->>>>>>> branch 'dev' of https://github.com/byoung9928-netizen/daisomall_clone_project.git
 	            }
 
 	            con.commit();

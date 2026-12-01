@@ -25,7 +25,7 @@
                 <label class="field store-search-main">상품 검색<input name="q" maxlength="120" value="<%= ProductView.escape(request.getParameter("q")) %>" placeholder="상품명·품번·상품 ID"></label>
                 <label class="field">순위 기준<select name="rank"><option value="">상품 매출</option><option value="units" <%= "units".equals(request.getParameter("rank")) ? "selected" : "" %>>판매량</option></select></label>
             <% } %>
-            <button class="button primary">조회</button>
+            <div class="store-search-actions"><button class="button primary">조회</button></div>
         </form>
         <nav class="ops-tabs" aria-label="매장 성과 분석 메뉴">
             <% for(String[] item:new String[][]{{"overview","종합 성과"},{"products","상품 판매 분석"},{"pickup","픽업 운영 분석"},{"inventory","재고 운영 분석"}}){ %>
@@ -48,7 +48,7 @@
             <p class="ops-muted">결제 승인일 기준 상품 금액입니다. 취소·환불 완료 주문은 순매출·판매량에서 제외합니다. 픽업 수수료·포인트는 상품 매출에 포함하지 않습니다.</p>
             <div class="admin-stats store-inventory-cards">
                 <% String[] labels={"총 상품 매출","순상품 매출","순판매 수량","픽업 순상품 매출","오프라인 시연 매출","완료 환불 금액"};
-                   String[] values={nf.format(gross)+"원",nf.format(net)+"원",nf.format(units)+"개",nf.format(net)+"원","데이터 없음",nf.format(result.refundAmount)+"원"};
+                   String[] values={nf.format(gross)+"원",nf.format(net)+"원",nf.format(units)+"개",nf.format(net)+"원","데이터 없음",nf.format(request.getAttribute("completedRefundTotal"))+"원"};
                    for(int n=0;n<labels.length;n++){ %>
                     <div class="admin-stat"><span class="store-card-label"><%= labels[n] %></span><span class="store-card-value"><strong><%= values[n] %></strong></span></div>
                 <% } %>
@@ -70,10 +70,11 @@
                     <dl class="ops-values">
                         <dt>직전 동일 일수 순매출</dt><dd><%= nf.format(previousNet) %>원</dd>
                         <dt>순매출 증감</dt><dd><%= net>previousNet ? "+" : "" %><%= nf.format(net-previousNet) %>원</dd>
+                        <dt>순매출에서 제외한 상품 금액</dt><dd><%= nf.format(gross-net) %>원</dd>
                         <dt>픽업 비중 (집계 채널)</dt><dd><%= ratio(net,net) %></dd>
                         <dt>오프라인 시연 판매</dt><dd>포함하지 않음</dd>
                     </dl>
-                    <p class="ops-muted">완료 환불 금액은 선택 기간에 접수된 주문 중 환불이 완료된 금액입니다.</p>
+                    <p class="ops-muted">총매출과 순매출의 차이는 승인일 기준 취소·환불 주문의 상품 금액입니다. 완료 환불 금액은 선택 기간에 실제 환불이 처리된 결제 금액이므로 집계 시점과 금액 범위가 다릅니다.</p>
                 </section>
             </div>
         <% } else if("products".equals(tab)){
@@ -149,7 +150,7 @@
             <div class="admin-stats store-inventory-cards">
                 <% String[] titles={"픽업 주문","수령 완료율","취소율","환불율","평균 승인 주문 금액"};
                    String[] content={nf.format(result.orders)+"건",ratio(result.pickedUp,result.orders),ratio(result.cancelled,result.orders),
-                           ratio(result.refunded,result.orders),nf.format(result.averageOrder)+"원"};
+                           ratio(result.refunded,result.orders),result.averageOrder==null ? "승인 기록 없음" : nf.format(result.averageOrder)+"원"};
                    for(int n=0;n<titles.length;n++){ %>
                     <div class="admin-stat"><span class="store-card-label"><%= titles[n] %></span><span class="store-card-value"><strong><%= content[n] %></strong></span></div>
                 <% } %>

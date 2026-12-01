@@ -334,7 +334,7 @@ public class StoreManagerController {
                 request.setAttribute("salesTrend", OPERATIONS.salesTrend(connection, store, start, end, period.hourly()));
                 request.setAttribute("previousSales", OPERATIONS.salesTrend(connection, store, period.previousStart(), start, false));
                 request.setAttribute("salesProducts", OPERATIONS.saleCategories(connection, store, start, end));
-                request.setAttribute("performance", OPERATIONS.performance(connection, store, start, end));
+                request.setAttribute("completedRefundTotal", OPERATIONS.completedRefundTotal(connection, store, start, end));
                 break;
             case "products":
                 String q = ProductQueries.text(request, "q", 120);

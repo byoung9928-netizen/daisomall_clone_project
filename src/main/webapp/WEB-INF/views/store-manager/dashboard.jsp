@@ -39,9 +39,10 @@
             <section class="admin-panel ops-panel">
                 <div class="ops-heading"><h2>픽업 주문</h2><a class="button secondary" href="<%= storeManagerBase %>pickup-orders">픽업 주문 관리</a></div>
                 <dl class="ops-values">
-                    <dt>준비 대기</dt><dd><%= nf.format(totals.waiting) %>건</dd>
-                    <dt>수령 대기</dt><dd><%= nf.format(totals.ready) %>건</dd>
-                    <dt>오늘 수령 완료</dt><dd>완료 시각 미수집</dd>
+                    <dt>준비 대기</dt><dd><a href="<%= storeManagerBase %>pickup-orders?state=WAITING"><%= nf.format(totals.waiting) %>건</a></dd>
+                    <dt>수령 대기</dt><dd><a href="<%= storeManagerBase %>pickup-orders?state=READY"><%= nf.format(totals.ready) %>건</a></dd>
+                    <dt>오늘 수령 완료</dt><dd>완료 시각 미수집 · <a href="<%= storeManagerBase %>pickup-orders?state=PICKED_UP">전체 완료 보기</a></dd>
+                    <dt>오늘 취소·환불</dt><dd><a href="<%= storeManagerBase %>pickup-orders?state=CLOSED&amp;closedToday=1"><%= nf.format(totals.closedToday) %>건</a></dd>
                 </dl>
                 <h3>최근 준비 대기</h3>
                 <% if(recent.isEmpty()){ %><p class="ops-muted">준비 대기 중인 주문이 없습니다.</p><% } %>

@@ -28,8 +28,15 @@
                 </dl>
             </section>
             <section class="admin-panel ops-panel">
-                <h2>편의시설</h2><p class="ops-muted">등록된 시설 정보가 없습니다.</p>
-                <h2>매장 공지 및 픽업 안내</h2><p class="ops-muted">등록된 안내 문구가 없습니다.</p>
+                <h2>편의시설 및 고객 안내</h2>
+                <dl class="ops-values">
+                    <dt>주차</dt><dd>미등록</dd>
+                    <dt>엘리베이터</dt><dd>미등록</dd>
+                    <dt>접근성 시설</dt><dd>미등록</dd>
+                    <dt>기타 편의시설</dt><dd>미등록</dd>
+                    <dt>매장 공지</dt><dd>미등록</dd>
+                    <dt>픽업 고객 안내</dt><dd>미등록</dd>
+                </dl>
             </section>
             <section class="admin-panel ops-panel">
                 <h2>고객 표시 정보 미리보기</h2>
