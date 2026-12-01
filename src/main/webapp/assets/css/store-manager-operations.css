@@ -1,0 +1,61 @@
+.store-operations .page-title { margin: 0 0 1rem; }
+.store-operations .ops-muted { color: #505c6a; font-size: .875rem; }
+.store-operations .ops-heading, .store-operations .ops-tabs {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem;
+    margin-block: .75rem;
+}
+.store-operations .ops-tabs { justify-content: start; }
+.store-operations .ops-tabs [aria-current] { color: white; background: #b80024; border-color: #b80024; }
+.store-operations .ops-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .875rem;
+    align-items: start; margin-bottom: .9rem;
+}
+.store-operations .ops-panel {
+    min-width: 0; margin: 0; padding: 1rem 1.15rem;
+    background: white; border: 1px solid var(--admin-line); border-radius: .625rem;
+}
+.store-operations .ops-panel h2, .store-operations .ops-heading h2 { font-size: 1.12rem; margin: 0; }
+.store-operations .ops-panel h3 { font-size: .95rem; margin: .9rem 0 .35rem; }
+.store-operations .ops-panel > :first-child, .store-operations .ops-heading > p { margin-top: 0; }
+.store-operations .ops-values {
+    display: grid; grid-template-columns: minmax(6rem, auto) minmax(0,1fr); gap: .45rem 1rem;
+    margin-block: .65rem; font-size: .875rem;
+}
+.store-operations .ops-values dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.store-operations .ops-items, .store-operations .ops-bars { margin: .55rem 0; padding: 0; list-style: none; }
+.store-operations .ops-items li {
+    display: flex; align-items: center; gap: .65rem; min-height: 2.6rem; padding: .32rem 0;
+    border-bottom: 1px solid #eef0f2; overflow-wrap: anywhere;
+}
+.store-operations :is(.ops-items,.ops-table,.ops-ranking) small { display: block; color: #505c6a; }
+.store-operations .ops-items a { text-decoration: underline; text-underline-offset: .17em; }
+.store-operations .ops-ranking { margin-block: .55rem; padding-inline-start: 1.4rem; }
+.store-operations .ops-ranking li { padding: .35rem 0; }
+.store-operations .ops-donut {
+    width: 9.5rem; max-width: 100%; aspect-ratio: 1; margin: .85rem auto; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--donut, conic-gradient(#23875d 0 var(--slice-a),#e9a133 var(--slice-a) var(--slice-b),#b80024 var(--slice-b) 100%));
+}
+.store-operations .ops-donut > strong {
+    display: grid; place-items: center; width: 70%; height: 70%; border-radius: 50%; background: white;
+}
+.store-operations .ops-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 1rem; }
+.store-operations .ops-legend a { text-decoration: underline; text-underline-offset: .15em; }
+.store-operations .ops-legend a::before { content: ""; display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .35rem; background: #23875d; }
+.store-operations .ops-legend [data-color="low"]::before { background: #e9a133; }
+.store-operations .ops-legend [data-color="out"]::before { background: #b80024; }
+.store-operations .ops-bars { max-height: 17rem; overflow-y: auto; }
+.store-operations .ops-bars li { display: grid; grid-template-columns: 6rem minmax(2rem,1fr) auto; gap: .55rem; align-items: center; padding: .22rem .3rem; font-size: .8rem; }
+.store-operations .ops-bars meter { display: block; width: 100%; height: .65rem; }
+.store-operations .ops-bars meter::-webkit-meter-optimum-value { background: #b80024; }
+.store-operations .ops-bars meter.ops-negative::-webkit-meter-optimum-value { background: #28618e; }
+.store-operations .ops-bars meter.ops-neutral::-webkit-meter-optimum-value { background: #64748b; }
+.store-operations .ops-table { overflow: auto; max-height: none; background: white; }
+.store-operations .ops-table .admin-table { min-width: 690px; }
+.store-operations .ops-table :is(th,td) { padding: .65rem .7rem; font-size: .875rem; overflow-wrap: anywhere; }
+.store-operations .ops-pill { display: inline-block; border-radius: .3rem; background: #fce8ec; color: #850019; padding: .25rem .45rem; white-space: nowrap; }
+.store-operations .ops-check { display: flex; align-items: center; white-space: nowrap; gap: .3rem; margin-inline-start: auto; }
+.store-operations .ops-preview { border: 1px solid var(--admin-line); border-radius: .4rem; background: #f6f7f8; padding: .8rem; margin-block: .65rem; }
+.store-operations .ops-pages { margin-top: .6rem; }
+.store-operations .pickup-panel { margin-top: .8rem; }
+@media (max-width: 850px) { .store-operations .ops-grid { grid-template-columns: minmax(0,1fr); } }

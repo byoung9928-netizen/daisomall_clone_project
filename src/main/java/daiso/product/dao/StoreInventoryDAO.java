@@ -619,7 +619,8 @@ public final class StoreInventoryDAO {
             return HISTORY_SCOPE + (start == null ? "" : " AND changed_at >= ? AND changed_at < ?")
                     + (type.isEmpty() ? "" : "TRANSFER".equals(type)
                             ? (transfers ? " AND transfer_id IS NOT NULL" : " AND FALSE") : " AND change_type = ?")
-                    + (actor.isEmpty() ? "" : " AND administrator_id = ?")
+                    + (actor.isEmpty() ? "" : " AND (administrator_id = ? OR administrator_id IN "
+                            + "(SELECT member_id FROM members WHERE login_id = ?))")
                     + (reference.isEmpty() ? "" : transfers ? " AND transfer_id = ?" : " AND FALSE")
                     + (productReference.isEmpty() ? "" : " AND product_reference = ?");
         }
@@ -629,7 +630,7 @@ public final class StoreInventoryDAO {
             int i = 4;
             if (start != null) { query.setObject(i++, start); query.setObject(i++, end); }
             if (!type.isEmpty() && !"TRANSFER".equals(type)) query.setString(i++, type);
-            if (!actor.isEmpty()) query.setString(i++, actor);
+            if (!actor.isEmpty()) { query.setString(i++, actor); query.setString(i++, actor); }
             if (!reference.isEmpty() && transfers) query.setString(i++, reference);
             if (!productReference.isEmpty()) query.setString(i++, productReference);
             return i;
@@ -643,7 +644,9 @@ public final class StoreInventoryDAO {
         String pickupFields = daiso.order.db.PickupStockTransaction.hasHistorySchema(connection)
                 ? ", actor_type, order_no" : ", NULL AS actor_type, NULL AS order_no";
         String sql = "SELECT product_name, product_code, product_reference, change_type, before_quantity, "
-                + "after_quantity, reason, administrator_id, changed_at, " + thresholdFields
+                + "after_quantity, reason, administrator_id, changed_at, "
+                + "(SELECT m.login_id FROM members m WHERE m.member_id=store_inventory_history.administrator_id) AS admin_login, "
+                + thresholdFields
                 + (transferEnabled ? ", transfer_id" : ", NULL AS transfer_id") + pickupFields + filter.scope(transferEnabled)
                 + (filter.oldest ? " ORDER BY changed_at ASC, history_id ASC" : " ORDER BY changed_at DESC, history_id DESC")
                 + " LIMIT ? OFFSET ?";
@@ -658,6 +661,48 @@ public final class StoreInventoryDAO {
         }
         return result;
     }
+
+    public static final class HistoryBucket {
+        public final String label;
+        public long count, increase, decrease;
+
+        HistoryBucket(String label) { this.label = label; }
+
+        void add(long records, long increased, long decreased) {
+            count += records;
+            increase += increased;
+            decrease += decreased;
+        }
+    }
+
+    public static final class HistoryStatistics {
+        public final HistoryBucket total = new HistoryBucket("");
+        public final java.util.Map<String, HistoryBucket> byDate = new java.util.TreeMap<>();
+        public final java.util.Map<String, HistoryBucket> byType = new java.util.TreeMap<>();
+    }
+
+    public HistoryStatistics historyStatistics(Connection connection, String store, String keyword,
+            HistoryFilter filter, boolean hourly) throws SQLException {
+        String bucket = "DATE_FORMAT(changed_at,'" + (hourly ? "%H:00" : "%Y-%m-%d") + "')";
+        String change = "(CAST(after_quantity AS SIGNED)-CAST(before_quantity AS SIGNED))";
+        String sql = "SELECT " + bucket + " AS bucket,change_type,COUNT(*),SUM(GREATEST(" + change + ",0)),"
+                + "SUM(GREATEST(-" + change + ",0))" + filter.scope(transferEnabled)
+                + " GROUP BY bucket,change_type ORDER BY bucket,change_type";
+        HistoryStatistics result = new HistoryStatistics();
+        try (PreparedStatement query = connection.prepareStatement(sql)) {
+            filter.bind(query, store, keyword, transferEnabled);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    long count = rows.getLong(3), increase = rows.getLong(4), decrease = rows.getLong(5);
+                    result.total.add(count, increase, decrease);
+                    result.byDate.computeIfAbsent(rows.getString(1), HistoryBucket::new).add(count, increase, decrease);
+                    result.byType.computeIfAbsent(History.label(rows.getString(2)), HistoryBucket::new).add(count, increase, decrease);
+                }
+            }
+        }
+        return result;
+    }
+
 
     public long countHistory(Connection connection, String store, String keyword, HistoryFilter filter) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement("SELECT COUNT(*)" + filter.scope(transferEnabled))) {
@@ -1023,6 +1068,7 @@ public final class StoreInventoryDAO {
         public final Integer afterThreshold;
         public final String reason;
         public final String administrator;
+        public final String loginId;
         public final LocalDateTime date;
         public final String transferId;
         public final String actorType;
@@ -1032,28 +1078,42 @@ public final class StoreInventoryDAO {
             name = row.getString("product_name");
             code = row.getString("product_code");
             reference = row.getString("product_reference");
-            String value = row.getString("change_type");
-            switch (value) {
-                case "INITIAL": type = "초기 등록"; break;
-                case "PICKUP_PAYMENT": type = "픽업 결제 차감"; break;
-                case "PICKUP_CANCEL": type = "픽업 주문 취소 복구"; break;
-                case "PICKUP_REFUND": type = "픽업 환불 복구"; break;
-                case "THRESHOLD": type = "부족 기준 변경"; break;
-                case "REGISTER":
-                case "RESUME":
-                case "UNLIST": type = Assortment.valueOf(value).label; break;
-                default: type = Change.valueOf(value).label;
-            }
+            type = label(row.getString("change_type"));
             before = row.getInt("before_quantity");
             after = row.getInt("after_quantity");
             beforeThreshold = row.getObject("before_threshold", Integer.class);
             afterThreshold = row.getObject("after_threshold", Integer.class);
             reason = row.getString("reason");
             administrator = row.getString("administrator_id");
+            loginId = row.getString("admin_login");
             date = row.getObject("changed_at", LocalDateTime.class);
             transferId = row.getString("transfer_id");
             actorType = row.getString("actor_type");
             orderNo = row.getString("order_no");
+        }
+
+        public String actorLabel() {
+            if ("SYSTEM".equals(actorType)) return "시스템";
+            if (administrator == null) return "초기 데이터";
+            return loginId == null ? "관리자 정보 없음" : loginId;
+        }
+
+        public static String label(String value) {
+            switch (value) {
+                case "": return "전체";
+                case "INITIAL": return "초기 등록";
+                case "PICKUP_PAYMENT": return "픽업 결제 차감";
+                case "PICKUP_CANCEL": return "픽업 주문 취소 복구";
+                case "PICKUP_REFUND": return "픽업 환불 복구";
+                case "THRESHOLD": return "부족 기준 변경";
+                case "TRANSFER": return "매장 이동";
+                case "REGISTER":
+                case "RESUME":
+                case "UNLIST": return Assortment.valueOf(value).label;
+                default:
+                    try { return Change.valueOf(value).label; }
+                    catch (IllegalArgumentException unknown) { return value; }
+            }
         }
     }
 }
