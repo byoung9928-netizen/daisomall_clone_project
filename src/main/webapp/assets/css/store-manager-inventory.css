@@ -78,8 +78,8 @@
 .store-inventory-table .admin-table { table-layout: fixed; min-width: 940px; border-collapse: separate; border-spacing: 0; }
 .store-col-select { width: 33px; }
 .store-col-image { width: 60px; }
-.store-col-code { width: 88px; }
-.store-col-category { width: 106px; }
+.store-col-code { width: 105px; }
+.store-col-category { width: 130px; }
 .store-col-number { width: 76px; }
 .store-col-state { width: 84px; }
 .store-col-time { width: 103px; }

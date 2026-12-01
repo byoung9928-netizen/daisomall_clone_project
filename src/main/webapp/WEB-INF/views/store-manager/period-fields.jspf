@@ -1,0 +1,19 @@
+<%@ page pageEncoding="UTF-8" %>
+<%@ page import="daiso.product.controller.StoreManagerPeriod" %>
+<% StoreManagerPeriod managerPeriod = (StoreManagerPeriod) request.getAttribute("managerPeriod"); %>
+<label class="field">조회 기간
+    <select name="period" data-store-period>
+        <% if (managerPeriod == null || request.getAttribute("pickupFilters") != null) { %>
+            <option value="">전체 기간</option>
+        <% } %>
+        <% for (String[] periodOption : new String[][]{{"1","오늘"},{"7","최근 7일"},{"30","최근 30일"},{"90","최근 90일"},{"custom","직접 설정"}}) { %>
+            <option value="<%= periodOption[0] %>" <%= managerPeriod != null && periodOption[0].equals(managerPeriod.preset) ? "selected" : "" %>><%= periodOption[1] %></option>
+        <% } %>
+    </select>
+</label>
+<label class="field">시작일
+    <input type="date" name="start" value="<%= managerPeriod == null ? "" : managerPeriod.first %>">
+</label>
+<label class="field">종료일
+    <input type="date" name="end" value="<%= managerPeriod == null ? "" : managerPeriod.last %>">
+</label>
