@@ -18,6 +18,10 @@ public class NaverOAuthClient {
 
     private static final String REDIRECT_URI =
             "http://localhost:8080/daisomall/app/member/oauth/naver/callback";
+    
+    public static String redirectUri() {
+        return System.getProperty("daisomall.naver.redirectUri", REDIRECT_URI);
+    }
 
     private static final String TOKEN_URL =
             "https://nid.naver.com/oauth2.0/token";
