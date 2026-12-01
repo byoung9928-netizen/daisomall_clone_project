@@ -262,6 +262,9 @@ public class KakaoPayController {
     }
     @DaisoGetMapping("/payment/kakao/approve")
     public String approve(HttpServletRequest request) {
+    	if ("iframe".equals(request.getHeader("Sec-Fetch-Dest"))) {
+    	    return "order/kakao-return";
+    	}
         HttpSession session = request.getSession(false);
 
         String memberId = session == null
@@ -494,6 +497,10 @@ public class KakaoPayController {
             }
         }
 
+        return paymentResult(request);
+    }
+    @DaisoGetMapping("/payment/kakao/result")
+    public String showPaymentResult(HttpServletRequest request) {
         return paymentResult(request);
     }
     // 결과 화면에 표시할 값만 준비합니다. 결제 승인이나 DB 저장을 다시 실행하지 않습니다.

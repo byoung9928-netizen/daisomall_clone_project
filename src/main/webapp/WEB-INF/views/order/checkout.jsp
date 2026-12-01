@@ -343,6 +343,64 @@
             } catch (error) { feedback.textContent = error.message; } finally { save.disabled = false; }
         });
         //택배 주문서 결제버튼:선택한 결제수단으로 요청
+        const kakaoDialog = document.getElementById('kakao-pay-dialog');
+		const kakaoFrame = document.getElementById('kakao-pay-frame');
+		window.addEventListener('message', function (event) {
+		    if (event.origin !== window.location.origin ||
+		        event.source !== kakaoFrame.contentWindow) {
+		        return;
+		    }
+
+		    const data = event.data;
+		    if (!data || data.type !== 'daisomall:kakao-authenticated' ||
+		        !data.orderNo || !data.pgToken) {
+		        return;
+		    }
+
+		    const approveUrl = new URL(
+		        '<%= orderContext %>/app/payment/kakao/approve',
+		        window.location.origin
+		    );
+		    approveUrl.searchParams.set('orderNo', data.orderNo);
+		    approveUrl.searchParams.set('pg_token', data.pgToken);
+		    window.location.assign(approveUrl.href);
+		});
+		kakaoFrame.addEventListener('load', () => {
+		    if (!kakaoDialog.open) return;
+
+		    let framePath;
+		    try {
+		        framePath = kakaoFrame.contentWindow.location.pathname;
+		    } catch (error) {
+		        // 카카오페이 화면이 열려 있는 동안은 주소를 읽을 수 없어요.
+		        return;
+		    }
+
+		    const kakaoPath = '<%= orderContext %>/app/payment/kakao';
+		    const loginPath = '<%= orderContext %>/app/member/login';
+
+		    if (framePath === kakaoPath + '/cancel' ||
+		        framePath === kakaoPath + '/fail' ||
+		        framePath === loginPath) {
+		        kakaoDialog.close();
+		    }
+		});
+		window.addEventListener('message', (event) => {
+		    if (event.origin !== window.location.origin ||
+		        event.source !== kakaoFrame.contentWindow ||
+		        event.data?.type !== 'daisomall:kakao-payment-complete' ||
+		        typeof event.data.orderNo !== 'string' ||
+		        !event.data.orderNo) {
+		        return;
+		    }
+
+		    kakaoDialog.close();
+		    window.location.assign(
+		        '<%= orderContext %>/app/payment/kakao/result?orderNo=' +
+		        encodeURIComponent(event.data.orderNo)
+		    );
+		});
+		
         payButton.addEventListener('click', async function () {
             if (payButton.disabled) return;
 
@@ -413,8 +471,7 @@
                 }
 
                 if (!result.redirectUrl) throw new Error('결제창 주소를 받지 못했습니다.');
-                const kakaoDialog = document.getElementById('kakao-pay-dialog');
-                const kakaoFrame= document.getElementById('kakao-pay-frame');
+                
                 
                 kakaoFrame.src = result.redirectUrl;
                 
